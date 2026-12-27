@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Секретное сообщение</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: #000;
+      color: #fff;
+      font-family: 'Courier New', Courier, monospace;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    /* Экран терминала */
+    #terminal {
+      width: 90%;
+      max-width: 420px;
+      padding: 20px;
+      transition: opacity 0.6s ease;
+      cursor: pointer;
+    }
+
+    .line {
+      margin-bottom: 14px;
+      font-size: 15px;
+      line-height: 1.5;
+      min-height: 22px;
+    }
+
+    .system { color: #ff4d6d; }
+    .status-label { color: #ffffff; font-weight: bold; }
+    .ready { color: #2ecc71; font-weight: bold; }
+    .prompt { color: #e0e0e0; font-style: italic; margin-top: 24px; }
+
+    #open-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 18px;
+      padding: 14px 24px;
+      background-color: #8a0f29;
+      border: 1.5px solid #ff335c;
+      color: #fff;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: bold;
+      letter-spacing: 1px;
+      cursor: pointer;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.5s ease, transform 0.5s ease, background-color 0.2s;
+    }
+
+    #open-btn.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    #open-btn:active {
+      background-color: #b81437;
+    }
+
+    .hint {
+      margin-top: 16px;
+      font-size: 12px;
+      color: #777;
+      opacity: 0;
+      transition: opacity 0.5s ease 0.2s;
+    }
+
+    .hint.visible {
+      opacity: 1;
+    }
+
+    /* Холст для сердца */
+    #heart-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="terminal">
+    <div id="line1" class="line system"></div>
+    <div id="line2" class="line"></div>
+    <div id="line3" class="line prompt"></div>
+    <button id="open-btn">🔒 СЕКРЕТНОЕ СООБЩЕНИЕ</button>
+    <div id="hint" class="hint">(или просто нажми в любом месте)</div>
+  </div>
+
+  <canvas id="heart-canvas"></canvas>
+
+  <script>
+    const phrases = [
+      "Я тебя люблю", "I love you", "Te amo", "Ich liebe dich",
+      "Seni seviyorum", "사랑해", "我爱你", "Σ' αγαπώ",
+      "Anh yêu em", "Eu te amo", "Jag älskar dig", "ฉันรักเธอ",
+      "Kocham cię", "Ik hou van jou", "Ti amo", "Je t'aime",
+      "Я тебе кохаю", "愛してる", "Aku cinta kamu", "मैं तुमसे प्यार करता हूँ"
+    ];
+
+    const colors = ["#ff2a55", "#ff4d6d", "#ff758f", "#ff8fa3", "#ffffff", "#d90429"];
+
+    // --- 1. Анимация печати терминала ---
+    const line1 = document.getElementById('line1');
+    const line2 = document.getElementById('line2');
+    const line3 = document.getElementById('line3');
+    const btn = document.getElementById('open-btn');
+    const hint = document.getElementById('hint');
+    const terminal = document.getElementById('terminal');
+
+    function typeText(element, text, speed = 40) {
+      return new Promise(resolve => {
+        let i = 0;
+        const timer = setInterval(() => {
+          element.textContent += text[i];
+          i++;
+          if (i >= text.length) {
+            clearInterval(timer);
+            resolve();
+          }
+        }, speed);
+      });
+    }
+
+    async function runIntro() {
+      await typeText(line1, "[system] Initializing heart.PROTOCOL_v2.0...", 35);
+      await new Promise(r => setTimeout(r, 300));
+      line2.innerHTML = '<span class="status-label">[status] </span><span class="ready">READY</span>';
+      await new Promise(r => setTimeout(r, 400));
+      await typeText(line3, "> Секретное сообщение для тебя, открой его", 35);
+      btn.classList.add('visible');
+      hint.classList.add('visible');
+
+      // Разрешаем клик в любом месте после появления кнопки
+      document.body.addEventListener('click', startHeartScene, { once: true });
+    }
+
+    runIntro();
+
+    // --- 2. Анимация сердца из слов ---
+    const canvas = document.getElementById('heart-canvas');
+    const ctx = canvas.getContext('2d');
+    let items = [];
+    let animId;
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function buildHeartPoints() {
+      items = [];
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const cx = w / 2;
+      const cy = h / 2 - 10;
+      const baseScale = Math.min(w, h) / 36;
+
+      // Несколько слоев сердца (от внешнего контура к центру)
+      const layers = [
+        { scale: 1.00, count: 44, fontSize: 12 },
+        { scale: 0.80, count: 34, fontSize: 11.5 },
+        { scale: 0.60, count: 24, fontSize: 11 },
+        { scale: 0.40, count: 15, fontSize: 10.5 },
+        { scale: 0.20, count: 7,  fontSize: 10 }
+      ];
+
+      let delay = 0;
+
+      layers.forEach(layer => {
+        for (let i = 0; i < layer.count; i++) {
+          const t = (i / layer.count) * Math.PI * 2;
+          // Параметрическая формула сердца
+          const x = 16 * Math.pow(Math.sin(t), 3);
+          const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+
+          items.push({
+            x: cx + x * baseScale * layer.scale,
+            y: cy + y * baseScale * layer.scale,
+            text: phrases[Math.floor(Math.random() * phrases.length)],
+            color: colors[Math.floor(Math.random() * colors.length)],
+            fontSize: Math.max(9, layer.fontSize * (baseScale / 11)),
+            alpha: 0,
+            appearAt: delay
+          });
+          delay += 75; // скорость появления слов (в мс)
+        }
+      });
+    }
+
+    function startHeartScene() {
+      terminal.style.opacity = '0';
+      setTimeout(() => {
+        terminal.style.display = 'none';
+        canvas.style.display = 'block';
+        resizeCanvas();
+        buildHeartPoints();
+        runHeartLoop();
+      }, 600);
+    }
+
+    function runHeartLoop() {
+      const startTime = performance.now();
+      const totalAppearTime = items[items.length - 1].appearAt + 2500;
+      const fadeOutDuration = 1200;
+
+      function frame(now) {
+        const elapsed = now - startTime;
+        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+        let globalFade = 1;
+        if (elapsed > totalAppearTime) {
+          globalFade = Math.max(0, 1 - (elapsed - totalAppearTime) / fadeOutDuration);
+        }
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        for (const item of items) {
+          if (elapsed >= item.appearAt) {
+            item.alpha = Math.min(1, (elapsed - item.appearAt) / 400);
+            ctx.globalAlpha = item.alpha * globalFade;
+            ctx.fillStyle = item.color;
+            ctx.font = `bold ${item.fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+            ctx.fillText(item.text, item.x, item.y);
+          }
+        }
+
+        ctx.globalAlpha = 1;
+
+        if (elapsed > totalAppearTime + fadeOutDuration + 400) {
+          // Перезапуск цикла
+          buildHeartPoints();
+          runHeartLoop();
+          return;
+        }
+
+        animId = requestAnimationFrame(frame);
+      }
+
+      animId = requestAnimationFrame(frame);
+    }
+
+    window.addEventListener('resize', () => {
+      if (canvas.style.display === 'block') {
+        resizeCanvas();
+        buildHeartPoints();
+      }
+    });
+  </script>
+</body>
+</html>
